@@ -5,14 +5,19 @@ from datetime import datetime, timezone, timedelta
 import calendar
 
 class LeaderboardView(discord.ui.View):
-    def __init__(self, bot, guild_id, guild_name, days=None):
+    def __init__(self, bot, guild_id, guild_name, days=None, default_current_month=False):
         super().__init__(timeout=300)
         self.bot = bot
         self.guild_id = guild_id
         self.guild_name = guild_name
         self.page = 0
         self.mode = "points"  # points or wins
-        self.month = None  # None for all time, or (year, month) tuple
+        # Set default month to current month if default_current_month is True
+        if default_current_month and days is None:
+            now = datetime.now(timezone.utc)
+            self.month = (now.year, now.month)
+        else:
+            self.month = None  # None for all time, or (year, month) tuple
         self.days = days  # Days filter
         
     async def get_leaderboard_data(self):
@@ -76,114 +81,105 @@ class LeaderboardView(discord.ui.View):
                 months.add((result["_id"]["year"], result["_id"]["month"]))
         
         return sorted(months, reverse=True)
+
+    def set_month_options(self, available_months):
+        """Discord selects allow at most 25 options, including All Time."""
+        available_months = list(available_months)
+        if self.month and self.month not in available_months[:24]:
+            available_months = [self.month] + [month for month in available_months if month != self.month]
+        available_months = available_months[:24]
+        self.month_select.options = [
+            discord.SelectOption(
+                label=f"{calendar.month_name[month]} {year}",
+                value=f"{year}-{month}",
+                default=self.month == (year, month),
+            )
+            for year, month in available_months
+        ]
+        self.month_select.options.append(
+            discord.SelectOption(label="All Time", value="all", default=self.month is None)
+        )
     
     async def update_embed(self, interaction):
-        try:
-            data = await self.get_leaderboard_data()
-            
-            # Create title with time period info
-            if self.days is not None:
-                if self.days == 0:
-                    title = f"{self.mode.title()} Leaderboard - Today (GMT) - {self.guild_name}"
-                else:
-                    title = f"{self.mode.title()} Leaderboard - Last {self.days + 1} days (GMT) - {self.guild_name}"
-            elif self.month:
-                year, month = self.month
-                month_name = calendar.month_name[month]
-                title = f"{self.mode.title()} Leaderboard - {month_name} {year} - {self.guild_name}"
+        data = await self.get_leaderboard_data()
+        
+        # Create title with time period info
+        if self.days is not None:
+            if self.days == 0:
+                title = f"{self.mode.title()} Leaderboard - Today (GMT) - {self.guild_name}"
             else:
-                title = f"{self.mode.title()} Leaderboard - All Time - {self.guild_name}"
+                title = f"{self.mode.title()} Leaderboard - Last {self.days + 1} days (GMT) - {self.guild_name}"
+        elif self.month:
+            year, month = self.month
+            month_name = calendar.month_name[month]
+            title = f"{self.mode.title()} Leaderboard - {month_name} {year} - {self.guild_name}"
+        else:
+            title = f"{self.mode.title()} Leaderboard - All Time - {self.guild_name}"
+        
+        if not data:
+            embed = discord.Embed(
+                title=title,
+                description="No data found for this period.",
+                color=0x2b2d31
+            )
+        else:
+            embed = discord.Embed(
+                title=title,
+                color=0xffff00
+            )
             
-            if not data:
-                embed = discord.Embed(
-                    title=title,
-                    description="No data found for this period.",
-                    color=0x2b2d31
-                )
-            else:
-                embed = discord.Embed(
-                    title=title,
-                    color=0xffff00
-                )
-                
-                description = ""
-                for i, user_data in enumerate(data, start=self.page * 10 + 1):
-                    description += f"{i}. <@{user_data['_id']}> - {user_data['total']:,.0f}\n"
-                
-                embed.description = description
+            description = ""
+            for i, user_data in enumerate(data, start=self.page * 10 + 1):
+                description += f"{i}. <@{user_data['_id']}> - {user_data['total']:,.0f}\n"
             
-            # Update month dropdown
-            available_months = await self.get_available_months()
-            self.month_select.options = [
-                discord.SelectOption(label="All Time", value="all", default=self.month is None)
-            ]
-            
-            for year, month in available_months:
-                month_name = calendar.month_name[month]
-                label = f"{month_name} {year}"
-                value = f"{year}-{month}"
-                default = self.month == (year, month)
-                self.month_select.options.append(
-                    discord.SelectOption(label=label, value=value, default=default)
-                )
-            
-            # Update button states
-            self.prev_button.disabled = self.page == 0
-            self.wins_button.label = "Points" if self.mode == "wins" else "Wins"
-            
-            await interaction.response.edit_message(embed=embed, view=self)
-        except Exception:
-            try:
-                await interaction.response.send_message("❌ Error updating leaderboard!", ephemeral=True)
-            except:
-                pass
+            embed.description = description
+        
+        # Update month dropdown
+        available_months = await self.get_available_months()
+        
+        # Build dropdown options with All Time at the end
+        self.set_month_options(available_months)
+        
+        # Update button states
+        self.prev_button.disabled = self.page == 0
+        self.wins_button.label = "Points" if self.mode == "wins" else "Wins"
+        
+        await interaction.response.edit_message(embed=embed, view=self)
     
     @discord.ui.button(label="◀", style=discord.ButtonStyle.secondary)
     async def prev_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            if self.page > 0:
-                self.page -= 1
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        if self.page > 0:
+            self.page -= 1
+        await self.update_embed(interaction)
     
     @discord.ui.button(label="Wins", style=discord.ButtonStyle.primary)
     async def wins_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            self.mode = "wins" if self.mode == "points" else "points"
-            self.page = 0
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        self.mode = "wins" if self.mode == "points" else "points"
+        self.page = 0
+        await self.update_embed(interaction)
     
     @discord.ui.button(label="▶", style=discord.ButtonStyle.secondary)
     async def next_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            self.page += 1
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        self.page += 1
+        await self.update_embed(interaction)
     
     @discord.ui.select(placeholder="Select month...")
     async def month_select(self, interaction: discord.Interaction, select: discord.ui.Select):
-        try:
-            if select.values[0] == "all":
-                self.month = None
-            else:
-                year, month = map(int, select.values[0].split("-"))
-                self.month = (year, month)
-            
-            self.page = 0
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        if select.values[0] == "all":
+            self.month = None
+        else:
+            year, month = map(int, select.values[0].split("-"))
+            self.month = (year, month)
+        
+        self.page = 0
+        await self.update_embed(interaction)
 
 class Leaderboard(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
     
     @app_commands.command(name="leaderboard", description="Show server leaderboard")
-    @app_commands.describe(days="Days to look back (0=24h, 1=48h, 2=72h, etc. Leave empty for all time)")
+    @app_commands.describe(days="Days to look back (0=24h, 1=48h, 2=72h, etc. Leave empty for current month)")
     async def leaderboard(self, interaction: discord.Interaction, days: int = None):
         try:
             if self.bot.db is None:
@@ -196,11 +192,17 @@ class Leaderboard(commands.Cog):
             
             await interaction.response.defer()
             
-            view = LeaderboardView(self.bot, interaction.guild.id, interaction.guild.name, days)
+            # Default to current month if no days specified
+            view = LeaderboardView(self.bot, interaction.guild.id, interaction.guild.name, days, default_current_month=(days is None))
             
             # Get initial data
             data = await view.get_leaderboard_data()
             available_months = await view.get_available_months()
+            
+            # Get current month info for default view
+            now = datetime.now(timezone.utc)
+            current_month = (now.year, now.month)
+            current_month_name = calendar.month_name[now.month]
             
             # Create title with time period info
             if days is not None:
@@ -209,7 +211,8 @@ class Leaderboard(commands.Cog):
                 else:
                     title = f"Points Leaderboard - Last {days + 1} days (GMT) - {interaction.guild.name}"
             else:
-                title = f"Points Leaderboard - All Time - {interaction.guild.name}"
+                # Default to current month
+                title = f"Points Leaderboard - {current_month_name} {now.year} - {interaction.guild.name}"
             
             # Create initial embed
             if not data:
@@ -237,20 +240,10 @@ class Leaderboard(commands.Cog):
                 else:
                     embed.set_footer(text=f"Last {days + 1} days (GMT)")
             else:
-                embed.set_footer(text="All-time")
+                embed.set_footer(text=f"{current_month_name} {now.year}")
             
-            # Setup month dropdown
-            view.month_select.options = [
-                discord.SelectOption(label="All Time", value="all", default=True)
-            ]
-            
-            for year, month in available_months:
-                month_name = calendar.month_name[month]
-                label = f"{month_name} {year}"
-                value = f"{year}-{month}"
-                view.month_select.options.append(
-                    discord.SelectOption(label=label, value=value)
-                )
+            # Setup month dropdown. Discord allows 25 options, including All Time.
+            view.set_month_options(available_months)
             
             # Update button states
             view.prev_button.disabled = True

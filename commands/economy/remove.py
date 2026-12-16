@@ -42,45 +42,32 @@ class Remove(commands.Cog):
             })
             
             # Save negative points transaction
-            try:
-                await self.bot.db.points.insert_one({
-                    "_id": f"points_{interaction.id}",
-                    "user_id": user_id,
-                    "user_name": str(interaction.user),
-                    "guild_id": guild_id,
-                    "guild_name": interaction.guild.name,
-                    "amount": -final_points,
-                    "base_amount": -points,
-                    "multiplier_used": multiplier,
-                    "cult_id": str(user_cult_data["_id"]) if user_cult_data else None,
-                    "cult_name": user_cult_data["cult_name"] if user_cult_data else None,
-                    "type": "remove",
-                    "timestamp": datetime.utcnow()
-                })
-            except Exception as e:
-                if 'duplicate key error' in str(e).lower() or 'e11000' in str(e).lower():
-                    return
-                raise e
+            await self.bot.db.points.insert_one({
+                "user_id": user_id,
+                "user_name": str(interaction.user),
+                "guild_id": guild_id,
+                "guild_name": interaction.guild.name,
+                "amount": -final_points,
+                "base_amount": -points,
+                "multiplier_used": multiplier,
+                "cult_id": str(user_cult_data["_id"]) if user_cult_data else None,
+                "cult_name": user_cult_data["cult_name"] if user_cult_data else None,
+                "type": "remove",
+                "timestamp": datetime.utcnow()
+            })
             
             # Save negative win transaction
-            try:
-                await self.bot.db.wins.insert_one({
-                    "_id": f"wins_{interaction.id}",
-                    "user_id": user_id,
-                    "user_name": str(interaction.user),
-                    "guild_id": guild_id,
-                    "guild_name": interaction.guild.name,
-                    "amount": -1,
-                    "cult_id": str(user_cult_data["_id"]) if user_cult_data else None,
-                    "cult_name": user_cult_data["cult_name"] if user_cult_data else None,
-                    "type": "remove",
-                    "timestamp": datetime.utcnow()
-                })
-            except Exception as e:
-                if 'duplicate key error' in str(e).lower() or 'e11000' in str(e).lower():
-                    pass
-                else:
-                    raise e
+            await self.bot.db.wins.insert_one({
+                "user_id": user_id,
+                "user_name": str(interaction.user),
+                "guild_id": guild_id,
+                "guild_name": interaction.guild.name,
+                "amount": -1,
+                "cult_id": str(user_cult_data["_id"]) if user_cult_data else None,
+                "cult_name": user_cult_data["cult_name"] if user_cult_data else None,
+                "type": "remove",
+                "timestamp": datetime.utcnow()
+            })
             
             # Get server-specific totals
             points_pipeline = [

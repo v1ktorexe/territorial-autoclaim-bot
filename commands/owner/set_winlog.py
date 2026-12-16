@@ -3,8 +3,6 @@ from discord.ext import commands
 from discord import app_commands
 from datetime import datetime, timezone
 
-from utils.permissions import check_bot_manager
-
 class SetWinlog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -16,16 +14,12 @@ class SetWinlog(commands.Cog):
     )
     async def set_winlog(self, interaction: discord.Interaction, channel: discord.TextChannel, clan_name: str):
         try:
-            # Permission check - special user, server owner, or bot manager
-            is_special_user = interaction.user.id == 780678948949721119
-            is_server_owner = interaction.guild and interaction.user.id == interaction.guild.owner_id
-            is_bot_manager = await check_bot_manager(self.bot, interaction)
-            if not (is_special_user or is_server_owner or is_bot_manager):
-                await interaction.response.send_message(
-                    "❌ Only the server owner, bot manager, or authorized user can use this command!",
-                    ephemeral=True
-                )
-                return
+            # Permission check - specific user always allowed
+            if interaction.user.id != 780678948949721119:
+                # Check if server owner
+                if not interaction.guild.owner or interaction.user.id != interaction.guild.owner.id:
+                    await interaction.response.send_message("❌ Only server owner or authorized user can use this command!", ephemeral=True)
+                    return
             
             if self.bot.db is None:
                 await interaction.response.send_message("❌ Database not available!", ephemeral=True)
@@ -51,11 +45,10 @@ class SetWinlog(commands.Cog):
             
             settings_data["clan_name"] = clan_name.strip()
             
-            # Delete existing settings first to ensure clean replacement
-            await self.bot.db.winlog_settings.delete_many({"guild_id": guild_id})
-            
-            # Insert new settings
-            await self.bot.db.winlog_settings.insert_one(settings_data)
+            # Preserve the server's selected win-log design when changing channels.
+            await self.bot.db.winlog_settings.update_one(
+                {"guild_id": guild_id}, {"$set": settings_data}, upsert=True
+            )
             
             # Create embed
             embed = discord.Embed(

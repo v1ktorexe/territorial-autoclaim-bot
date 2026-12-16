@@ -76,27 +76,15 @@ class ListRewardsView(discord.ui.View):
     
     @discord.ui.button(label="◀", style=discord.ButtonStyle.secondary)
     async def prev_page(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            if self.page > 0:
-                self.page -= 1
-            await interaction.response.edit_message(embed=self.create_embed(), view=self)
-        except Exception:
-            try:
-                await interaction.response.send_message("❌ Error updating page!", ephemeral=True)
-            except:
-                pass
+        if self.page > 0:
+            self.page -= 1
+        await interaction.response.edit_message(embed=self.create_embed(), view=self)
     
     @discord.ui.button(label="▶", style=discord.ButtonStyle.secondary)
     async def next_page(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            if self.page < self.total_pages - 1:
-                self.page += 1
-            await interaction.response.edit_message(embed=self.create_embed(), view=self)
-        except Exception:
-            try:
-                await interaction.response.send_message("❌ Error updating page!", ephemeral=True)
-            except:
-                pass
+        if self.page < self.total_pages - 1:
+            self.page += 1
+        await interaction.response.edit_message(embed=self.create_embed(), view=self)
 
 class ListRewards(commands.Cog):
     def __init__(self, bot):

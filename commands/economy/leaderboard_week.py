@@ -37,63 +37,48 @@ class LeaderboardWeekView(discord.ui.View):
         return await collection.aggregate(pipeline).to_list(10)
     
     async def update_embed(self, interaction):
-        try:
-            data = await self.get_leaderboard_data()
+        data = await self.get_leaderboard_data()
+        
+        if not data:
+            embed = discord.Embed(
+                title=f"Showing {self.mode} leaderboard for {self.guild_name} (Last 7 Days)",
+                description="No data found for the last 7 days.",
+                color=0x2b2d31
+            )
+        else:
+            embed = discord.Embed(
+                title=f"Showing {self.mode} leaderboard for {self.guild_name} (Last 7 Days)",
+                color=0x00ff00
+            )
             
-            if not data:
-                embed = discord.Embed(
-                    title=f"Showing {self.mode} leaderboard for {self.guild_name} (Last 7 Days)",
-                    description="No data found for the last 7 days.",
-                    color=0x2b2d31
-                )
-            else:
-                embed = discord.Embed(
-                    title=f"Showing {self.mode} leaderboard for {self.guild_name} (Last 7 Days)",
-                    color=0x00ff00
-                )
-                
-                description = ""
-                for i, user_data in enumerate(data, start=self.page * 10 + 1):
-                    description += f"{i}. <@{user_data['_id']}> - {user_data['total']:,.0f}\n"
-                
-                embed.description = description
+            description = ""
+            for i, user_data in enumerate(data, start=self.page * 10 + 1):
+                description += f"{i}. <@{user_data['_id']}> - {user_data['total']:,.0f}\n"
             
-            # Update button states
-            self.prev_button.disabled = self.page == 0
-            self.wins_button.label = "Points" if self.mode == "wins" else "Wins"
-            
-            await interaction.response.edit_message(embed=embed, view=self)
-        except Exception:
-            try:
-                await interaction.response.send_message("❌ Error updating leaderboard!", ephemeral=True)
-            except:
-                pass
+            embed.description = description
+        
+        # Update button states
+        self.prev_button.disabled = self.page == 0
+        self.wins_button.label = "Points" if self.mode == "wins" else "Wins"
+        
+        await interaction.response.edit_message(embed=embed, view=self)
     
     @discord.ui.button(label="◀", style=discord.ButtonStyle.secondary)
     async def prev_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            if self.page > 0:
-                self.page -= 1
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        if self.page > 0:
+            self.page -= 1
+        await self.update_embed(interaction)
     
     @discord.ui.button(label="Wins", style=discord.ButtonStyle.primary)
     async def wins_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            self.mode = "wins" if self.mode == "points" else "points"
-            self.page = 0
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        self.mode = "wins" if self.mode == "points" else "points"
+        self.page = 0
+        await self.update_embed(interaction)
     
     @discord.ui.button(label="▶", style=discord.ButtonStyle.secondary)
     async def next_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        try:
-            self.page += 1
-            await self.update_embed(interaction)
-        except Exception:
-            pass
+        self.page += 1
+        await self.update_embed(interaction)
 
 class LeaderboardWeek(commands.Cog):
     def __init__(self, bot):
